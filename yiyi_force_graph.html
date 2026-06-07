@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>《一一》人物关系力导向图</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+  :root{
+    --bg:#0d1117; --ink:#e6dfd0; --muted:#8b8170;
+    --accent:#d4a64a; --accent2:#7fa8b8; --line:#3a3528;
+    --panel:rgba(22,24,28,.72);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:
+      radial-gradient(1200px 600px at 80% -10%, #1a2128 0%, transparent 60%),
+      radial-gradient(900px 500px at 0% 110%, #1c1810 0%, transparent 55%),
+      var(--bg);
+    color:var(--ink);
+    font-family:"Georgia","Songti SC","STSong",serif;
+    min-height:100vh; overflow-x:hidden;
+  }
+  header{padding:28px 32px 10px}
+  h1{
+    font-size:30px; letter-spacing:.04em; font-weight:600;
+    display:flex; align-items:baseline; gap:14px;
+  }
+  h1 .yi{
+    font-family:"PingFang SC","Songti SC",serif; color:var(--accent);
+    -webkit-text-stroke:.5px var(--accent);
+  }
+  .sub{color:var(--muted); font-size:13.5px; margin-top:6px; max-width:760px; line-height:1.5}
+  .tabs{display:flex; gap:6px; padding:18px 32px 0; flex-wrap:wrap}
+  .tab{
+    background:transparent; color:var(--muted); border:1px solid var(--line);
+    border-bottom:none; padding:10px 18px; cursor:pointer; font-family:inherit;
+    font-size:14px; border-radius:8px 8px 0 0; transition:.2s;
+  }
+  .tab:hover{color:var(--ink)}
+  .tab.active{color:var(--accent); border-color:var(--accent); background:var(--panel)}
+  .stage{
+    margin:0 32px 32px; border:1px solid var(--line); border-radius:0 10px 10px 10px;
+    background:var(--panel); position:relative; overflow:hidden;
+  }
+  svg{display:block; width:100%; height:640px; cursor:grab}
+  svg:active{cursor:grabbing}
+  .hint{position:absolute; left:16px; bottom:14px; color:var(--muted); font-size:12px; opacity:.8}
+  .legend{position:absolute; right:16px; top:14px; font-size:12px; color:var(--muted);
+    background:rgba(0,0,0,.35); padding:10px 12px; border-radius:8px; line-height:1.7}
+  .legend i{display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:7px; vertical-align:middle}
+  .node-label{font-family:"PingFang SC","Songti SC",serif; fill:var(--ink); font-size:13px; pointer-events:none}
+  .edge-label{fill:var(--muted); font-size:10.5px; pointer-events:none}
+  .tip{
+    position:absolute; pointer-events:none; background:#15171b; border:1px solid var(--accent);
+    color:var(--ink); padding:8px 11px; border-radius:8px; font-size:12.5px; max-width:230px;
+    line-height:1.5; opacity:0; transition:opacity .15s; z-index:10;
+    font-family:"PingFang SC","Songti SC",serif;
+  }
+  .tip b{color:var(--accent)}
+  footer{padding:0 32px 40px; color:var(--muted); font-size:12px; line-height:1.7}
+  footer a{color:var(--accent2)}
+  .src{border-top:1px solid var(--line); margin-top:6px; padding-top:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="yi">一一</span> 人物关系力导向图</h1>
+  <div class="sub">杨德昌 (2000)。三种绘制方式：① 直线 Line 边 ② 曲线 Path 边（边文字与边平行）③ 创意增强版。拖拽节点、悬停查看简介、滚轮缩放。</div>
+</header>
+
+<div class="tabs" id="tabs">
+  <button class="tab active" data-mode="line">① 直线 Line</button>
+  <button class="tab" data-mode="path">② 曲线 Path（文字平行）</button>
+  <button class="tab" data-mode="creative">③ 创意增强版</button>
+</div>
+
+<div class="stage">
+  <svg id="viz"></svg>
+  <div class="legend" id="legend"></div>
+  <div class="hint" id="hint">直线 Line：节点用 d3.forceLink + 直线连接</div>
+  <div class="tip" id="tip"></div>
+</div>
+
+<footer>
+  数据集：《一一》(Yi Yi, 2000) 人物关系网络，22 节点 / 35 条关系。
+  <div class="src">
+    <b>核对来源（权威 &amp; 完整）：</b><br>
+    维基百科《一一》条目（页面 2026-02 更新，剧情/人物最完整）·
+    <a href="https://zh.wikipedia.org/zh-hans/一一">zh.wikipedia.org</a> &nbsp;|&nbsp;
+    百度百科《一一》 ·
+    <a href="https://baike.baidu.com/item/一一/8383">baike.baidu.com</a> &nbsp;|&nbsp;
+    豆瓣电影《一一》（演职员表校对） ·
+    <a href="https://movie.douban.com/subject/1292434/">movie.douban.com</a><br>
+    节点与关系经三源交叉人工校对，译名以维基百科为准。
+  </div>
+</footer>
+
+<script>
+// ============================================================
+//  《一一》人物关系数据（已按权威来源人工校对，内联以便单文件运行）
+// ============================================================
+const DATA = {
+  nodes: [
+    {id:"NJ",      name:"简南峻 NJ", group:"简家",    value:30, desc:"主角，电子公司合伙人，重原则、内敛压抑。"},
+    {id:"minmin",  name:"敏敏",      group:"简家",    value:22, desc:"NJ之妻，公司家庭两头奔波，精神近崩溃后上山修行。"},
+    {id:"tingting",name:"婷婷",      group:"简家",    value:24, desc:"NJ长女，乖巧内疚，初尝青春爱情却成替代品。"},
+    {id:"yangyang",name:"洋洋",      group:"简家",    value:22, desc:"NJ幼子，8岁，爱拍人背面，求真的小哲学家。"},
+    {id:"grandma", name:"婆婆",      group:"简家",    value:18, desc:"敏敏之母，倒垃圾时中风昏迷，全家轮流与她说话。"},
+    {id:"adi",     name:"阿弟",      group:"敏敏娘家", value:18, desc:"敏敏之弟，信命数想一步登天，遇事逃避。"},
+    {id:"xiaoyan", name:"小燕",      group:"敏敏娘家", value:14, desc:"阿弟之妻，奉子成婚，与云云冲突。"},
+    {id:"yunyun",  name:"云云",      group:"敏敏娘家", value:12, desc:"阿弟旧情人，在婚礼与满月酒上闹场。"},
+    {id:"arui",    name:"阿瑞",      group:"NJ旧识",  value:16, desc:"NJ三十年前初恋，日本重逢却无法重来。"},
+    {id:"dada",    name:"大大",      group:"公司",    value:12, desc:"NJ老同学兼公司合伙人，短视近利。"},
+    {id:"ota",     name:"大田",      group:"公司",    value:16, desc:"日本游戏公司客户，NJ的灵魂知己。"},
+    {id:"lili",    name:"莉莉",      group:"邻居",    value:16, desc:"邻居蒋家女儿，恋爱混乱，影响婷婷。"},
+    {id:"fatty",   name:"胖子",      group:"邻居",    value:14, desc:"莉莉前男友，转而追求婷婷，心仍念莉莉。"},
+    {id:"mrsjiang",name:"蒋太太",    group:"邻居",    value:12, desc:"莉莉之母，与英文老师有染。"},
+    {id:"teacher", name:"英文老师",  group:"邻居",    value:10, desc:"与蒋太太有染，引发莉莉崩溃。"},
+    {id:"ariyson", name:"阿瑞儿子",  group:"NJ旧识",  value:8,  desc:"电梯口与阿瑞同行的小男孩，NJ重逢时所见。"},
+    {id:"director",name:"训导主任",  group:"学校",    value:10, desc:"洋洋学校滥权的训导主任，刁难洋洋，被其恶作剧报复。"},
+    {id:"xiaolaopo",name:"“小老婆”同学",group:"学校",  value:10, desc:"爱打小报告的女同学，洋洋既反感又暗生异样情愫。"},
+    {id:"nurse",   name:"护士",      group:"简家",    value:8,  desc:"受雇照料昏迷婆婆，代家人念报纸给婆婆听。"},
+    {id:"partner", name:"公司合伙人",group:"公司",    value:10, desc:"NJ公司其他股东，短视近利，令与大田的合作变卦。"},
+    {id:"ariyhusband",name:"阿瑞丈夫",group:"NJ旧识", value:7,  desc:"阿瑞现任丈夫，移居美国，婚姻已生隔阂。"},
+    {id:"monk",    name:"山上师父",  group:"敏敏娘家", value:8,  desc:"敏敏入山修行时的寺院师父，给予精神慰藉。"}
+  ],
+  links: [
+    {source:"NJ",      target:"minmin",   relation:"夫妻"},
+    {source:"NJ",      target:"tingting", relation:"父女"},
+    {source:"NJ",      target:"yangyang", relation:"父子"},
+    {source:"minmin",  target:"tingting", relation:"母女"},
+    {source:"minmin",  target:"yangyang", relation:"母子"},
+    {source:"minmin",  target:"grandma",  relation:"母女"},
+    {source:"grandma", target:"tingting", relation:"祖孙"},
+    {source:"grandma", target:"yangyang", relation:"祖孙"},
+    {source:"minmin",  target:"adi",      relation:"姐弟"},
+    {source:"adi",     target:"grandma",  relation:"母子"},
+    {source:"adi",     target:"xiaoyan",  relation:"夫妻"},
+    {source:"adi",     target:"yunyun",   relation:"旧情人"},
+    {source:"xiaoyan", target:"yunyun",   relation:"情敌"},
+    {source:"NJ",      target:"arui",     relation:"初恋"},
+    {source:"NJ",      target:"dada",     relation:"同学/合伙"},
+    {source:"NJ",      target:"ota",      relation:"知己"},
+    {source:"dada",    target:"ota",      relation:"商业合作"},
+    {source:"tingting",target:"lili",     relation:"邻居/闺蜜"},
+    {source:"tingting",target:"fatty",    relation:"约会"},
+    {source:"lili",    target:"fatty",    relation:"前情侣"},
+    {source:"lili",    target:"mrsjiang", relation:"母女"},
+    {source:"mrsjiang",target:"teacher",  relation:"婚外情"},
+    {source:"lili",    target:"teacher",  relation:"师生"},
+    {source:"arui",    target:"ariyson",  relation:"母子"},
+    {source:"arui",    target:"ariyhusband",relation:"夫妻"},
+    {source:"NJ",      target:"ariyson",  relation:"电梯重逢"},
+    {source:"yangyang",target:"director", relation:"被刁难"},
+    {source:"yangyang",target:"xiaolaopo",relation:"暗生情愫"},
+    {source:"director",target:"xiaolaopo",relation:"师生"},
+    {source:"grandma", target:"nurse",    relation:"护理"},
+    {source:"minmin",  target:"nurse",    relation:"雇佣"},
+    {source:"NJ",      target:"partner",  relation:"合伙人"},
+    {source:"partner", target:"ota",      relation:"合作变卦"},
+    {source:"dada",    target:"partner",  relation:"同公司"},
+    {source:"minmin",  target:"monk",     relation:"修行求慰"}
+  ]
+};
+
+const GROUP_COLOR = {
+  "简家":"#d4a64a", "敏敏娘家":"#c97b5a", "NJ旧识":"#9b6b9e",
+  "公司":"#5b8a8c", "邻居":"#7f9b5a", "学校":"#b0894a"
+};
+
+const svg = d3.select("#viz");
+let W = svg.node().clientWidth, H = svg.node().clientHeight;
+const tip = d3.select("#tip");
+let mode = "line", sim = null;
+
+// 图例
+d3.select("#legend").html(
+  Object.entries(GROUP_COLOR)
+    .map(([g,c]) => `<div><i style="background:${c}"></i>${g}</div>`).join("")
+);
+
+const HINTS = {
+  line:"直线 Line：forceLink + 直线 <line>，边名水平居中显示",
+  path:"曲线 Path：二次贝塞尔曲线 <path>，边名用 textPath 沿曲线平行排布",
+  creative:"创意版：发光节点 / 关系粒子沿边流动 / 点击节点高亮邻居子图"
+};
+
+function render(){
+  W = svg.node().clientWidth; H = svg.node().clientHeight;
+  if(sim) sim.stop();
+  svg.selectAll("*").remove();
+
+  // 深拷贝，避免 d3 把 source/target 改成对象引用后影响其它模式
+  const nodes = DATA.nodes.map(d => ({...d}));
+  const links = DATA.links.map(d => ({...d}));
+
+  const root = svg.append("g");
+
+  // 缩放/平移
+  svg.call(d3.zoom().scaleExtent([0.35, 3])
+    .on("zoom", e => root.attr("transform", e.transform)));
+
+  // defs：箭头 + 发光滤镜
+  const defs = svg.append("defs");
+  defs.append("marker").attr("id","arrow").attr("viewBox","0 -5 10 10")
+    .attr("refX", mode==="creative"?22:20).attr("refY",0)
+    .attr("markerWidth",6).attr("markerHeight",6).attr("orient","auto")
+    .append("path").attr("d","M0,-4L8,0L0,4").attr("fill","#5a5544");
+  const glow = defs.append("filter").attr("id","glow")
+    .attr("x","-60%").attr("y","-60%").attr("width","220%").attr("height","220%");
+  glow.append("feGaussianBlur").attr("stdDeviation","3.5").attr("result","b");
+  const fm = glow.append("feMerge");
+  fm.append("feMergeNode").attr("in","b");
+  fm.append("feMergeNode").attr("in","SourceGraphic");
+
+  // ---- 力模拟 ----
+  sim = d3.forceSimulation(nodes)
+    .force("link", d3.forceLink(links).id(d=>d.id).distance(110).strength(.6))
+    .force("charge", d3.forceManyBody().strength(-460))
+    .force("center", d3.forceCenter(W/2, H/2))
+    .force("collide", d3.forceCollide().radius(d=>d.value/2.2 + 22));
+
+  // ---- 边 ----
+  let link, linkLabel, edgePaths;
+  const isPath = (mode === "path" || mode === "creative");
+
+  if(isPath){
+    // 给每条边一个唯一 id，供 textPath 引用
+    links.forEach((d,i)=> d.pid = "edge"+i);
+    edgePaths = root.append("g").selectAll("path")
+      .data(links).join("path")
+      .attr("id", d=>d.pid)
+      .attr("fill","none")
+      .attr("stroke", mode==="creative" ? "#4a4636" : "#4d4838")
+      .attr("stroke-width", 1.4)
+      .attr("marker-end","url(#arrow)");
+
+    // textPath：边名沿曲线平行排布
+    linkLabel = root.append("g").selectAll("text")
+      .data(links).join("text").attr("class","edge-label").attr("dy",-4)
+      .append("textPath")
+      .attr("href", d=>"#"+d.pid).attr("startOffset","50%")
+      .attr("text-anchor","middle").text(d=>d.relation);
+  } else {
+    // 直线 Line
+    link = root.append("g").selectAll("line")
+      .data(links).join("line")
+      .attr("stroke","#4d4838").attr("stroke-width",1.4)
+      .attr("marker-end","url(#arrow)");
+    // 水平边名
+    linkLabel = root.append("g").selectAll("text")
+      .data(links).join("text").attr("class","edge-label")
+      .attr("text-anchor","middle").attr("dy",-3).text(d=>d.relation);
+  }
+
+  // 创意版：沿边流动的粒子
+  let particles;
+  if(mode === "creative"){
+    particles = root.append("g").selectAll("circle")
+      .data(links).join("circle").attr("r",2.2).attr("fill","#d4a64a").attr("opacity",.9);
+  }
+
+  // ---- 节点 ----
+  const node = root.append("g").selectAll("g")
+    .data(nodes).join("g").style("cursor","pointer")
+    .call(d3.drag()
+      .on("start",(e,d)=>{ if(!e.active) sim.alphaTarget(.3).restart(); d.fx=d.x; d.fy=d.y;})
+      .on("drag",(e,d)=>{ d.fx=e.x; d.fy=e.y;})
+      .on("end",(e,d)=>{ if(!e.active) sim.alphaTarget(0); d.fx=null; d.fy=null;}));
+
+  node.append("circle")
+    .attr("r", d=>d.value/2.2)
+    .attr("fill", d=>GROUP_COLOR[d.group])
+    .attr("stroke","#12141a").attr("stroke-width",2)
+    .attr("filter", mode==="creative" ? "url(#glow)" : null);
+
+  node.append("text").attr("class","node-label")
+    .attr("text-anchor","middle").attr("dy", d=>d.value/2.2 + 15)
+    .text(d=>d.name);
+
+  // 悬停提示
+  node.on("mousemove",(e,d)=>{
+      const r = svg.node().getBoundingClientRect();
+      tip.style("opacity",1)
+         .style("left",(e.clientX-r.left+14)+"px")
+         .style("top",(e.clientY-r.top+10)+"px")
+         .html(`<b>${d.name}</b> · ${d.group}<br>${d.desc}`);
+    })
+    .on("mouseleave",()=>tip.style("opacity",0));
+
+  // 创意版：点击高亮邻居子图
+  if(mode === "creative"){
+    const adj = {};
+    links.forEach(l=>{
+      const s=l.source.id||l.source, t=l.target.id||l.target;
+      (adj[s]=adj[s]||new Set()).add(t);
+      (adj[t]=adj[t]||new Set()).add(s);
+    });
+    node.on("click",(e,d)=>{
+      const keep = adj[d.id] || new Set(); keep.add(d.id);
+      node.transition().duration(250).style("opacity", n=> keep.has(n.id)?1:.12);
+      edgePaths.transition().duration(250).style("opacity", l=>{
+        const s=l.source.id, t=l.target.id;
+        return (keep.has(s)&&keep.has(t))?1:.06;
+      });
+      e.stopPropagation();
+    });
+    svg.on("click",()=>{
+      node.transition().duration(250).style("opacity",1);
+      edgePaths.transition().duration(250).style("opacity",1);
+    });
+  }
+
+  // 二次贝塞尔曲线路径（保证 textPath 方向一致：始终左→右书写）
+  function arc(d){
+    const x1=d.source.x, y1=d.source.y, x2=d.target.x, y2=d.target.y;
+    const dx=x2-x1, dy=y2-y1, dr=Math.sqrt(dx*dx+dy*dy)*1.6;
+    // 让路径方向总体朝右，避免文字倒置
+    return (x1<=x2)
+      ? `M${x1},${y1}A${dr},${dr} 0 0,1 ${x2},${y2}`
+      : `M${x2},${y2}A${dr},${dr} 0 0,0 ${x1},${y1}`;
+  }
+
+  let t = 0;
+  sim.on("tick", ()=>{
+    if(isPath){
+      edgePaths.attr("d", arc);
+      if(mode==="creative" && particles){
+        t = (t + 0.012) % 1;
+        particles.each(function(d){
+          const p = document.getElementById(d.pid);
+          if(!p) return;
+          const len = p.getTotalLength();
+          const pt = p.getPointAtLength(len * t);
+          d3.select(this).attr("cx",pt.x).attr("cy",pt.y);
+        });
+      }
+    } else {
+      link.attr("x1",d=>d.source.x).attr("y1",d=>d.source.y)
+          .attr("x2",d=>d.target.x).attr("y2",d=>d.target.y);
+      linkLabel.attr("x",d=>(d.source.x+d.target.x)/2)
+               .attr("y",d=>(d.source.y+d.target.y)/2);
+    }
+    node.attr("transform", d=>`translate(${d.x},${d.y})`);
+  });
+}
+
+// Tab 切换
+d3.selectAll(".tab").on("click", function(){
+  d3.selectAll(".tab").classed("active",false);
+  d3.select(this).classed("active",true);
+  mode = this.dataset.mode;
+  document.getElementById("hint").textContent = HINTS[mode];
+  render();
+});
+
+render();
+window.addEventListener("resize", ()=>{ render(); });
+</script>
+</body>
+</html>
